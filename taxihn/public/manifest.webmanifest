@@ -1,0 +1,31 @@
+{
+  "name": "TaxiHN · Movilidad en Honduras",
+  "short_name": "TaxiHN",
+  "description": "Solicita y gestiona servicios de taxi",
+  "lang": "es-HN",
+  "start_url": "/panel",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#FACC15",
+  "icons": [
+    {
+      "sizes": "192x192",
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "sizes": "512x512",
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "sizes": "any",
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

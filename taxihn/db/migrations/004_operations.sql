@@ -1,0 +1,32 @@
+ALTER TABLE company_settings ADD COLUMN operating_hours text NOT NULL DEFAULT 'Lunes a domingo, 05:00–22:00';
+ALTER TABLE drivers ADD COLUMN photo_url text;
+ALTER TABLE vehicles ADD COLUMN insurance_expire date;
+CREATE TABLE zone_fares(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),origin_zone uuid NOT NULL REFERENCES service_zones(id),destination_zone uuid NOT NULL REFERENCES service_zones(id),amount numeric(12,2) NOT NULL CHECK(amount>=0),UNIQUE(origin_zone,destination_zone));
+GRANT SELECT,INSERT,UPDATE,DELETE ON zone_fares TO taxihn_app;
+ALTER TABLE zone_fares ENABLE ROW LEVEL SECURITY;
+CREATE POLICY zone_fares_read ON zone_fares FOR SELECT USING(app_user() IS NOT NULL);
+CREATE POLICY zone_fares_write ON zone_fares FOR ALL USING(app_role()='administrador') WITH CHECK(app_role()='administrador');
+CREATE TABLE vehicle_assignments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),driver_id uuid NOT NULL REFERENCES drivers(id),vehicle_id uuid NOT NULL REFERENCES vehicles(id),started_at timestamptz NOT NULL DEFAULT now(),ended_at timestamptz);
+CREATE UNIQUE INDEX vehicle_active_assignment ON vehicle_assignments(vehicle_id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX driver_active_vehicle ON vehicle_assignments(driver_id) WHERE ended_at IS NULL;
+INSERT INTO vehicle_assignments(driver_id,vehicle_id) SELECT id,vehicle_id FROM drivers WHERE vehicle_id IS NOT NULL;
+GRANT SELECT ON vehicle_assignments TO taxihn_app;
+ALTER TABLE vehicle_assignments ENABLE ROW LEVEL SECURITY;
+CREATE POLICY vehicle_assignments_read ON vehicle_assignments FOR SELECT USING(app_staff() OR driver_id=app_driver_id());
+CREATE FUNCTION log_vehicle_assignment() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$ BEGIN
+ IF TG_OP='INSERT' OR NEW.vehicle_id IS DISTINCT FROM OLD.vehicle_id THEN
+  UPDATE vehicle_assignments SET ended_at=now() WHERE driver_id=NEW.id AND ended_at IS NULL;
+  IF NEW.vehicle_id IS NOT NULL THEN INSERT INTO vehicle_assignments(driver_id,vehicle_id) VALUES(NEW.id,NEW.vehicle_id); END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER driver_vehicle_history AFTER INSERT OR UPDATE OF vehicle_id ON drivers FOR EACH ROW EXECUTE FUNCTION log_vehicle_assignment();
+CREATE TABLE additional_charges(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),label text NOT NULL UNIQUE,amount numeric(12,2) NOT NULL CHECK(amount>=0),active boolean NOT NULL DEFAULT true);
+GRANT SELECT,INSERT,UPDATE,DELETE ON additional_charges TO taxihn_app;
+ALTER TABLE additional_charges ENABLE ROW LEVEL SECURITY;
+CREATE POLICY charges_read ON additional_charges FOR SELECT USING(app_user() IS NOT NULL);
+CREATE POLICY charges_write ON additional_charges FOR ALL USING(app_role()='administrador') WITH CHECK(app_role()='administrador');
+CREATE TABLE roles(name text PRIMARY KEY);
+INSERT INTO roles(name) VALUES('cliente'),('conductor'),('operador'),('administrador');
+ALTER TABLE profiles ADD CONSTRAINT profiles_role_fk FOREIGN KEY(role) REFERENCES roles(name);
+GRANT SELECT ON roles TO taxihn_app;
